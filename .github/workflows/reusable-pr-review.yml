@@ -40,6 +40,10 @@ on:
         description: Path (in the caller repo) of the review guide the reviewer must follow when present
         type: string
         default: "REVIEW.md"
+      allowed_bots:
+        description: Comma-separated bot logins whose pull requests may be reviewed
+        type: string
+        default: "cursor"
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -149,6 +153,14 @@ jobs:
           ANTHROPIC_BASE_URL: ${{ steps.key.outputs.use == 'gateway' && steps.role.outputs.anthropic_base_url || '' }}
         with:
           anthropic_api_key: ${{ steps.key.outputs.use == 'gateway' && (env.AI_GATEWAY_API_KEY || secrets.AI_GATEWAY_API_KEY) || (env.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY) }}
+          # Without an explicit token the action asks for an OIDC token to exchange
+          # for its GitHub App's. This job has no `id-token` permission, so that
+          # exchange fails before any review starts. The job token is enough: it is
+          # limited to the permissions declared above.
+          github_token: ${{ github.token }}
+          # Agent-authored PRs run with a bot as the actor, which the action
+          # rejects unless the bot is named here.
+          allowed_bots: ${{ inputs.allowed_bots }}
           claude_args: "--model ${{ steps.role.outputs.bare }} --allowedTools ${{ steps.role.outputs.tools }}"
           prompt: |
             You are the MonetizeKit shadow-mode PR reviewer running batched lenses in one pass.
